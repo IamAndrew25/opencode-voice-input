@@ -4,6 +4,8 @@
   "description": "Voice input for opencode via Groq Whisper STT",
   "scripts": {
     "test": "tsx test/transcribe.test.ts",
+    "test:audio": "tsx test/grabacion.test.ts",
+    "typecheck": "tsc",
     "transcribe": "tsx groq-stt.ts",
     "setup": "./setup.sh"
   },
@@ -11,7 +13,9 @@
     "dotenv": "^17.4.2"
   },
   "devDependencies": {
-    "tsx": "^4.23.1"
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.1",
+    "typescript": "^7.1.2"
   },
   "keywords": [
     "opencode",

@@ -2,6 +2,8 @@
 
 Voice input for [opencode](https://opencode.ai): speak instead of typing. The project records audio from your microphone, transcribes it with Groq Whisper, and sends the text to OpenCode as your prompt.
 
+> **macOS only.** Recording uses the macOS audio system (`avfoundation`). Windows and Linux are not supported yet.
+
 ## How It Works
 
 ```text
@@ -17,6 +19,7 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 
 ## Prerequisites
 
+- **macOS**
 - **[Node.js](https://nodejs.org/)** v18+ for native `fetch`
 - **[tsx](https://tsx.is)** v4+ to run TypeScript directly
 - **[ffmpeg](https://ffmpeg.org/)** for microphone capture and audio processing
@@ -60,8 +63,9 @@ Recording settings live in `voz.ts`:
 
 | Parameter | Default | Description |
 |---|---:|---|
-| Audio device | `:0` | ffmpeg avfoundation audio device index |
+| Audio device | `:default` | Microphone selected in System Settings → Sound → Input |
 | Voice threshold | `-42dB` | Average level over 100 ms; anything below it counts as silence |
+| Microphone warm-up | `1s` | Ignored at the start, because some microphones click when they turn on |
 | Silence duration | `4s` | Silence required to stop recording |
 | No-speech limit | `60s` | Recording stops if nobody has spoken by this time |
 | Maximum recording | `5min` | Recording always stops at this limit |
@@ -72,7 +76,7 @@ To list audio devices on macOS:
 ffmpeg -f avfoundation -list_devices true -i ""
 ```
 
-> On macOS, `:0` can represent a different physical device on each computer. If recording fails or uses the wrong microphone, list the devices and update the `-i ":0"` value in `voz.ts`.
+> To always use a specific microphone, list the devices and replace `:default` in `voz.ts` with its number, for example `:1`. The numbers can change when devices are connected or disconnected.
 
 ## Verify Your Setup
 
@@ -102,9 +106,21 @@ The test verifies that:
 - The committed `voz.wav` fixture produces a non-empty Spanish transcript.
 - The transcript matches the expected output with `temperature=0`.
 
+### Recording tests
+
+`npm run test:audio` checks when the recording stops, using simulated audio. It needs `ffmpeg`, but no microphone or API key. GitHub Actions runs it on several macOS versions, together with the type check and the installer.
+
+```bash
+npm run test:audio
+```
+
 ## Notes
 
 - The `/voz` command executes `tsx voz.ts` and sends its standard output to OpenCode as the prompt.
 - `.env` is ignored by Git, so your API key is not committed.
 - `voz-temp.wav` is created in the current directory and always deleted, even if transcription fails.
 - Groq free-tier rate limits may require waiting briefly between requests.
+
+## License
+
+[MIT](LICENSE)
