@@ -83,7 +83,7 @@ description: Record your voice, transcribe with Groq Whisper, send as prompt
 agent: build
 ---
 
-!\`tsx $REPO_DIR/voz.ts\`
+!\`tsx "$REPO_DIR/voz.ts"\`
 EOF
 
 echo "Done. /voz is now available globally in opencode."

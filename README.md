@@ -59,7 +59,7 @@ Recording settings live in `voz.ts`:
 | Parameter | Default | Description |
 |---|---:|---|
 | Audio device | `:0` | ffmpeg avfoundation audio device index |
-| Silence threshold | `-35dB` | Audio below this level is considered silence |
+| Voice threshold | `-42dB` | Average level over 100 ms; anything below it counts as silence |
 | Silence duration | `5s` | Silence required to stop recording |
 | No-speech limit | `60s` | Recording stops if nobody has spoken by this time |
 | Maximum recording | `5min` | Recording always stops at this limit |
@@ -104,5 +104,5 @@ The test verifies that:
 
 - The `/voz` command executes `tsx voz.ts` and sends its standard output to OpenCode as the prompt.
 - `.env` is ignored by Git, so your API key is not committed.
-- `voz-temp.wav` is created in the current directory and deleted after transcription.
+- `voz-temp.wav` is created in the current directory and always deleted, even if transcription fails.
 - Groq free-tier rate limits may require waiting briefly between requests.

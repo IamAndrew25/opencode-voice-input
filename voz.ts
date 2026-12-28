@@ -10,7 +10,20 @@ import { resolve } from "node:path";
 
 const TEMP_AUDIO = resolve("voz-temp.wav");
 
-function grabarAudio(): Promise<void> {
+// ffmpeg mide el volumen medio cada 100 ms. Se usa la media y no los picos para
+// que un ruido suelto (una tecla, un golpe) no cuente como voz.
+const UMBRAL_VOZ_DB = -42;
+const TRAMOS_POR_SEGUNDO = 10;
+const SILENCIO_S = 5;
+const MEDIR_VOLUMEN = [
+  "aresample=16000",
+  "asetnsamples=1600",
+  "astats=metadata=1:reset=1",
+  "ametadata=print:key=lavfi.astats.Overall.RMS_level:file=pipe\\\\:2:direct=1",
+].join(",");
+
+// Devuelve true si se detectó voz en la grabación
+function grabarAudio(): Promise<boolean> {
   return new Promise((resolve, reject) => {
     process.stderr.write("🎙️  Grabando... (hablá; se corta solo tras 5 seg de silencio)\n");
 
@@ -23,7 +36,7 @@ function grabarAudio(): Promise<void> {
         "-ar", "16000",
         "-ac", "1",
         "-c:a", "pcm_s16le",
-        "-af", "silencedetect=n=-35dB:d=5",
+        "-af", MEDIR_VOLUMEN,
         // Tope propio de ffmpeg, por si este programa muere sin poder cerrarlo
         "-t", "305",
         TEMP_AUDIO,
@@ -33,10 +46,10 @@ function grabarAudio(): Promise<void> {
 
     const MAX_SIN_VOZ_MS = 60_000;
     const MAX_GRABACION_MS = 300_000;
-    // Un silencio que empieza antes de este segundo significa "todavía no habló"
-    const INICIO_SIN_VOZ_S = 0.5;
 
-    let esperandoVoz = false;
+    let huboVoz = false;
+    let tramosFuertes = 0; // seguidos, por encima del umbral
+    let tramosEnSilencio = 0; // desde la última vez que hubo voz
     let detenido = false;
 
     const detener = (motivo: string) => {
@@ -56,7 +69,7 @@ function grabarAudio(): Promise<void> {
     for (const senal of SENALES) process.once(senal, interrumpir);
 
     const timerSinVoz = setTimeout(() => {
-      if (esperandoVoz) detener("⏱️  No se detectó voz en 60 segundos, parando grabación...\n");
+      if (!huboVoz) detener("⏱️  No se detectó voz en 60 segundos, parando grabación...\n");
     }, MAX_SIN_VOZ_MS);
 
     const timerMaximo = setTimeout(() => {
@@ -69,13 +82,18 @@ function grabarAudio(): Promise<void> {
       const lineas = (pendiente + data.toString()).split(/[\r\n]+/);
       pendiente = lineas.pop() ?? "";
       for (const linea of lineas) {
-        // ffmpeg imprime "silence_start: 5.2" tras 5 segundos seguidos de silencio
-        const inicio = linea.match(/silence_start: (-?[\d.]+)/);
-        if (inicio) {
-          if (Number(inicio[1]) < INICIO_SIN_VOZ_S) esperandoVoz = true;
-          else detener("🔇 Silencio detectado, parando grabación...\n");
-        } else if (linea.includes("silence_end")) {
-          esperandoVoz = false;
+        const medida = linea.match(/RMS_level=(\S+)/);
+        if (!medida) continue;
+
+        // Silencio absoluto llega como "-inf": Number da NaN y no supera el umbral
+        tramosFuertes = Number(medida[1]) > UMBRAL_VOZ_DB ? tramosFuertes + 1 : 0;
+        tramosEnSilencio++;
+        if (tramosFuertes >= 2) {
+          huboVoz = true;
+          tramosEnSilencio = 0;
+        }
+        if (huboVoz && tramosEnSilencio >= SILENCIO_S * TRAMOS_POR_SEGUNDO) {
+          detener("🔇 Silencio detectado, parando grabación...\n");
         }
       }
     });
@@ -86,7 +104,7 @@ function grabarAudio(): Promise<void> {
       for (const senal of SENALES) process.off(senal, interrumpir);
       // ffmpeg contesta 255 o 0 cuando se lo mata con SIGINT
       if (code === 0 || code === 255 || code === null) {
-        resolve();
+        resolve(huboVoz);
       } else {
         reject(new Error(`ffmpeg terminó con código ${code}`));
       }
@@ -106,17 +124,24 @@ async function main() {
     unlinkSync(TEMP_AUDIO);
   }
 
-  await grabarAudio();
+  let texto: string;
+  try {
+    const huboVoz = await grabarAudio();
 
-  if (!existsSync(TEMP_AUDIO)) {
-    throw new Error("El archivo de audio no se creó. ¿Tenés permiso de micro?");
+    if (!existsSync(TEMP_AUDIO)) {
+      throw new Error("El archivo de audio no se creó. ¿Tenés permiso de micro?");
+    }
+    // Whisper inventa frases cuando recibe silencio, así que no se le envía
+    if (!huboVoz) {
+      throw new Error("No se detectó voz, no se transcribió nada.");
+    }
+
+    process.stderr.write("⏳ Transcribiendo con Groq...\n");
+    texto = await transcribe(TEMP_AUDIO);
+  } finally {
+    // Borra el audio siempre, también si algo falla
+    if (existsSync(TEMP_AUDIO)) unlinkSync(TEMP_AUDIO);
   }
-
-  process.stderr.write("⏳ Transcribiendo con Groq...\n");
-  const texto = await transcribe(TEMP_AUDIO);
-
-  // Limpia el temp
-  unlinkSync(TEMP_AUDIO);
 
   // Output del texto a stdout (para que opencode lo capture)
   process.stdout.write(texto);
@@ -124,5 +149,10 @@ async function main() {
 
 main().catch((err) => {
   process.stderr.write(`❌ Error: ${err.message}\n`);
+  // Con un prompt vacío, el agente de opencode empieza a actuar por su cuenta
+  process.stdout.write(
+    `La entrada de voz falló: ${err.message} ` +
+    "No uses herramientas ni hagas cambios. Solo avisale al usuario de este error."
+  );
   process.exit(1);
 });

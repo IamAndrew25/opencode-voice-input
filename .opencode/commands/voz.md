@@ -17,4 +17,4 @@ so this in-repo copy is only for documentation. To install it:
 
 The command body that gets installed is:
 
-!`tsx <REPO_DIR>/voz.ts`
+!`tsx "<REPO_DIR>/voz.ts"`
