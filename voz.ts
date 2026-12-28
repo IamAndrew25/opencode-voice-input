@@ -26,7 +26,7 @@ function avisar(estado: "escuchando" | "transcribiendo" | "listo" | "error") {
 // que un ruido suelto (una tecla, un golpe) no cuente como voz.
 const UMBRAL_VOZ_DB = -42;
 const TRAMOS_POR_SEGUNDO = 10;
-const SILENCIO_S = 5;
+const SILENCIO_S = 4;
 const MEDIR_VOLUMEN = [
   "aresample=16000",
   "asetnsamples=1600",
@@ -37,7 +37,7 @@ const MEDIR_VOLUMEN = [
 // Devuelve true si se detectó voz en la grabación
 function grabarAudio(): Promise<boolean> {
   return new Promise((resolve, reject) => {
-    process.stderr.write("🎙️  Grabando... (hablá; se corta solo tras 5 seg de silencio)\n");
+    process.stderr.write(`🎙️  Grabando... (hablá; se corta solo tras ${SILENCIO_S} seg de silencio)\n`);
 
     const ffmpeg = spawn(
       "ffmpeg",

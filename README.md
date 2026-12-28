@@ -48,7 +48,7 @@ cp .env.example .env
 opencode
 
 # Type /voz, press Enter, and wait for the "Escuchando" notice.
-# Speak, then stay silent for 5 seconds.
+# Speak, then stay silent for 4 seconds.
 # Your speech becomes the prompt.
 ```
 
@@ -62,7 +62,7 @@ Recording settings live in `voz.ts`:
 |---|---:|---|
 | Audio device | `:0` | ffmpeg avfoundation audio device index |
 | Voice threshold | `-42dB` | Average level over 100 ms; anything below it counts as silence |
-| Silence duration | `5s` | Silence required to stop recording |
+| Silence duration | `4s` | Silence required to stop recording |
 | No-speech limit | `60s` | Recording stops if nobody has spoken by this time |
 | Maximum recording | `5min` | Recording always stops at this limit |
 
