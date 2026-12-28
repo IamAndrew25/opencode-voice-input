@@ -27,6 +27,8 @@ function avisar(estado: "escuchando" | "transcribiendo" | "listo" | "error") {
 const UMBRAL_VOZ_DB = -42;
 const TRAMOS_POR_SEGUNDO = 10;
 const SILENCIO_S = 4;
+// Algunos micrófonos (sobre todo Bluetooth) hacen un chasquido al encenderse
+const ARRANQUE_S = 1;
 const MEDIR_VOLUMEN = [
   "aresample=16000",
   "asetnsamples=1600",
@@ -44,7 +46,8 @@ function grabarAudio(): Promise<boolean> {
       [
         "-y",
         "-f", "avfoundation",
-        "-i", ":0",
+        // El micrófono elegido en Ajustes del Sistema → Sonido → Entrada
+        "-i", ":default",
         "-ar", "16000",
         "-ac", "1",
         "-c:a", "pcm_s16le",
@@ -59,7 +62,7 @@ function grabarAudio(): Promise<boolean> {
     const MAX_SIN_VOZ_MS = 60_000;
     const MAX_GRABACION_MS = 300_000;
 
-    let grabando = false;
+    let tramos = 0;
     let huboVoz = false;
     let tramosFuertes = 0; // seguidos, por encima del umbral
     let tramosEnSilencio = 0; // desde la última vez que hubo voz
@@ -99,11 +102,10 @@ function grabarAudio(): Promise<boolean> {
         const medida = linea.match(/RMS_level=(\S+)/);
         if (!medida) continue;
 
-        // La primera medida confirma que el micrófono ya está grabando
-        if (!grabando) {
-          grabando = true;
-          avisar("escuchando");
-        }
+        // Se ignora el arranque y después se avisa de que ya se puede hablar
+        tramos++;
+        if (tramos <= ARRANQUE_S * TRAMOS_POR_SEGUNDO) continue;
+        if (tramos === ARRANQUE_S * TRAMOS_POR_SEGUNDO + 1) avisar("escuchando");
 
         // Silencio absoluto llega como "-inf": Number da NaN y no supera el umbral
         tramosFuertes = Number(medida[1]) > UMBRAL_VOZ_DB ? tramosFuertes + 1 : 0;
