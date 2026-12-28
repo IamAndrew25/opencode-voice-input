@@ -2,7 +2,7 @@
 
 Voice input for [opencode](https://opencode.ai): speak instead of typing. The project records audio from your microphone, transcribes it with Groq Whisper, and sends the text to OpenCode as your prompt.
 
-> **macOS only.** Recording uses the macOS audio system (`avfoundation`). Windows and Linux are not supported yet.
+> **Supported: Macs with Apple Silicon (M1 or later) and macOS 15 or later.** Recording uses the macOS audio system (`avfoundation`), so Windows and Linux are not supported yet. Older macOS versions and Intel Macs may work, but they are not officially supported.
 
 ## How It Works
 
@@ -19,7 +19,7 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 
 ## Prerequisites
 
-- **macOS**
+- **Mac with Apple Silicon** (M1 or later) and **macOS 15** or later
 - **[Node.js](https://nodejs.org/)** v18+ for native `fetch`
 - **[tsx](https://tsx.is)** v4+ to run TypeScript directly
 - **[ffmpeg](https://ffmpeg.org/)** for microphone capture and audio processing
