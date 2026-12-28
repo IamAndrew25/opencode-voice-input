@@ -5,10 +5,22 @@
 
 import { transcribe } from "./groq-stt.ts";
 import { spawn } from "node:child_process";
-import { unlinkSync, existsSync } from "node:fs";
+import { unlinkSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const TEMP_AUDIO = resolve("voz-temp.wav");
+
+// Le cuenta el estado al plugin de opencode, que lo muestra en pantalla.
+// Sin plugin (por ejemplo, en la terminal) no hace nada.
+function avisar(estado: "escuchando" | "transcribiendo" | "listo" | "error") {
+  const archivo = process.env.OPENCODE_VOZ_ESTADO;
+  if (!archivo) return;
+  try {
+    writeFileSync(archivo, estado);
+  } catch {
+    // El aviso es opcional: nunca debe interrumpir la grabación
+  }
+}
 
 // ffmpeg mide el volumen medio cada 100 ms. Se usa la media y no los picos para
 // que un ruido suelto (una tecla, un golpe) no cuente como voz.
@@ -47,6 +59,7 @@ function grabarAudio(): Promise<boolean> {
     const MAX_SIN_VOZ_MS = 60_000;
     const MAX_GRABACION_MS = 300_000;
 
+    let grabando = false;
     let huboVoz = false;
     let tramosFuertes = 0; // seguidos, por encima del umbral
     let tramosEnSilencio = 0; // desde la última vez que hubo voz
@@ -61,6 +74,7 @@ function grabarAudio(): Promise<boolean> {
 
     // Si interrumpen el programa, apagar el micrófono y borrar el audio
     const interrumpir = () => {
+      avisar("error");
       ffmpeg.kill("SIGINT");
       if (existsSync(TEMP_AUDIO)) unlinkSync(TEMP_AUDIO);
       process.exit(130);
@@ -84,6 +98,12 @@ function grabarAudio(): Promise<boolean> {
       for (const linea of lineas) {
         const medida = linea.match(/RMS_level=(\S+)/);
         if (!medida) continue;
+
+        // La primera medida confirma que el micrófono ya está grabando
+        if (!grabando) {
+          grabando = true;
+          avisar("escuchando");
+        }
 
         // Silencio absoluto llega como "-inf": Number da NaN y no supera el umbral
         tramosFuertes = Number(medida[1]) > UMBRAL_VOZ_DB ? tramosFuertes + 1 : 0;
@@ -136,6 +156,7 @@ async function main() {
       throw new Error("No se detectó voz, no se transcribió nada.");
     }
 
+    avisar("transcribiendo");
     process.stderr.write("⏳ Transcribiendo con Groq...\n");
     texto = await transcribe(TEMP_AUDIO);
   } finally {
@@ -144,10 +165,12 @@ async function main() {
   }
 
   // Output del texto a stdout (para que opencode lo capture)
+  avisar("listo");
   process.stdout.write(texto);
 }
 
 main().catch((err) => {
+  avisar("error");
   process.stderr.write(`❌ Error: ${err.message}\n`);
   // Con un prompt vacío, el agente de opencode empieza a actuar por su cuenta
   process.stdout.write(

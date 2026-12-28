@@ -12,7 +12,8 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 |---|---|
 | `voz.ts` | Records audio, detects silence, and calls transcription |
 | `groq-stt.ts` | Sends a `.wav` file to the Groq API and returns its transcript |
-| `setup.sh` | Installs the global `/voz` command for OpenCode |
+| `opencode-plugin.ts` | Shows on-screen notices in OpenCode while `/voz` is listening or transcribing |
+| `setup.sh` | Installs the global `/voz` command and the plugin for OpenCode |
 
 ## Prerequisites
 
@@ -46,7 +47,8 @@ cp .env.example .env
 # 6. Start OpenCode
 opencode
 
-# Type /voz, press Enter, speak, then stay silent for 5 seconds.
+# Type /voz, press Enter, and wait for the "Escuchando" notice.
+# Speak, then stay silent for 5 seconds.
 # Your speech becomes the prompt.
 ```
 

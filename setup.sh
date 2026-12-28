@@ -86,5 +86,11 @@ agent: build
 !\`tsx "$REPO_DIR/voz.ts"\`
 EOF
 
+# --- Instalar el plugin que muestra los avisos en pantalla ---
+PLUGINS_DIR="$HOME/.config/opencode/plugins"
+mkdir -p "$PLUGINS_DIR"
+cp "$REPO_DIR/opencode-plugin.ts" "$PLUGINS_DIR/opencode-voice-input.ts"
+
 echo "Done. /voz is now available globally in opencode."
+echo "Restart opencode if it is already open."
 echo "Run 'opencode' from any directory, type /voz, and speak."
