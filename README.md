@@ -46,7 +46,7 @@ cp .env.example .env
 # 6. Start OpenCode
 opencode
 
-# Type /voz, press Enter, speak, then stay silent for 3 seconds.
+# Type /voz, press Enter, speak, then stay silent for 5 seconds.
 # Your speech becomes the prompt.
 ```
 
@@ -60,8 +60,9 @@ Recording settings live in `voz.ts`:
 |---|---:|---|
 | Audio device | `:0` | ffmpeg avfoundation audio device index |
 | Silence threshold | `-35dB` | Audio below this level is considered silence |
-| Silence duration | `3s` | Silence required to stop recording |
-| Minimum recording | `4s` | Silence detection starts after this time |
+| Silence duration | `5s` | Silence required to stop recording |
+| No-speech limit | `60s` | Recording stops if nobody has spoken by this time |
+| Maximum recording | `5min` | Recording always stops at this limit |
 
 To list audio devices on macOS:
 
