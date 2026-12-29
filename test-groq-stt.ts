@@ -1,6 +1,6 @@
 // test-groq-stt.ts
 // Test script: checks that Groq transcribes correctly WITHOUT opencode.
-// Usage: tsx test-groq-stt.ts voz.wav
+// Usage: tsx test-groq-stt.ts voice.wav
 
 import { transcribe } from "./groq-stt.ts";
 
@@ -9,7 +9,7 @@ async function main() {
 
   if (!audioFile) {
     console.error("Usage: tsx test-groq-stt.ts <path-to-audio.wav>");
-    console.error("Example: tsx test-groq-stt.ts voz.wav");
+    console.error("Example: tsx test-groq-stt.ts voice.wav");
     process.exit(1);
   }
 

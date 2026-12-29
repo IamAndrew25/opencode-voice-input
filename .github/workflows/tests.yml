@@ -34,5 +34,5 @@ jobs:
         run: |
           echo "GROQ_API_KEY=test_key" > .env
           ./setup.sh
-          grep -F "tsx \"$PWD/voz.ts\"" ~/.config/opencode/commands/voz.md
+          grep -F "tsx \"$PWD/voice.ts\"" ~/.config/opencode/commands/voice.md
           cmp opencode-plugin.ts ~/.config/opencode/plugins/opencode-voice-input.ts

@@ -12,10 +12,10 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 
 | File | Responsibility |
 |---|---|
-| `voz.ts` | Records audio, detects silence, and calls transcription |
+| `voice.ts` | Records audio, detects silence, and calls transcription |
 | `groq-stt.ts` | Sends a `.wav` file to the Groq API and returns its transcript |
-| `opencode-plugin.ts` | Shows on-screen notices in OpenCode while `/voz` is listening or transcribing |
-| `setup.sh` | Installs the global `/voz` command and the plugin for OpenCode |
+| `opencode-plugin.ts` | Shows on-screen notices in OpenCode while `/voice` is listening or transcribing |
+| `setup.sh` | Installs the global `/voice` command and the plugin for OpenCode |
 
 ## Prerequisites
 
@@ -37,20 +37,20 @@ cd opencode-voice-input
 npm install
 
 # 3. Install tsx globally.
-# setup.sh and the global /voz command require it to be available in PATH.
+# setup.sh and the global /voice command require it to be available in PATH.
 npm install -g tsx
 
 # 4. Add your Groq API key
 cp .env.example .env
 # Edit .env and set GROQ_API_KEY
 
-# 5. Install the /voz command globally in OpenCode
+# 5. Install the /voice command globally in OpenCode
 ./setup.sh
 
 # 6. Start OpenCode
 opencode
 
-# Type /voz, press Enter, and wait for the "Listening" notice.
+# Type /voice, press Enter, and wait for the "Listening" notice.
 # Speak, then stay silent for 4 seconds.
 # Your speech becomes the prompt.
 ```
@@ -59,7 +59,7 @@ opencode
 
 ## Configuration
 
-Recording settings live in `voz.ts`, and the transcription language in `groq-stt.ts`:
+Recording settings live in `voice.ts`, and the transcription language in `groq-stt.ts`:
 
 | Parameter | Default | Description |
 |---|---:|---|
@@ -77,7 +77,7 @@ To list audio devices on macOS:
 ffmpeg -f avfoundation -list_devices true -i ""
 ```
 
-> To always use a specific microphone, list the devices and replace `:default` in `voz.ts` with its number, for example `:1`. The numbers can change when devices are connected or disconnected.
+> To always use a specific microphone, list the devices and replace `:default` in `voice.ts` with its number, for example `:1`. The numbers can change when devices are connected or disconnected.
 
 ## Verify Your Setup
 
@@ -90,12 +90,12 @@ tsx groq-stt.ts /path/to/audio.wav
 Test the full microphone recording flow:
 
 ```bash
-tsx voz.ts
+tsx voice.ts
 ```
 
 ## Run the Test Suite
 
-`npm test` transcribes the included `voz.wav` fixture through Groq and validates the result. It requires a valid `GROQ_API_KEY` in `.env`.
+`npm test` transcribes the included `voice.wav` fixture through Groq and validates the result. It requires a valid `GROQ_API_KEY` in `.env`.
 
 ```bash
 npm test
@@ -104,7 +104,7 @@ npm test
 The test verifies that:
 
 - `groq-stt.ts` reaches the Groq API and parses its response.
-- The committed `voz.wav` fixture produces a non-empty Spanish transcript.
+- The committed `voice.wav` fixture produces a non-empty Spanish transcript.
 - The transcript matches the expected output with `temperature=0`.
 
 ### Recording tests
@@ -117,9 +117,9 @@ npm run test:audio
 
 ## Notes
 
-- The `/voz` command executes `tsx voz.ts` and sends its standard output to OpenCode as the prompt.
+- The `/voice` command executes `tsx voice.ts` and sends its standard output to OpenCode as the prompt.
 - `.env` is ignored by Git, so your API key is not committed.
-- `voz-temp.wav` is created in the current directory and always deleted, even if transcription fails.
+- `voice-temp.wav` is created in the current directory and always deleted, even if transcription fails.
 - Groq free-tier rate limits may require waiting briefly between requests.
 
 ## License

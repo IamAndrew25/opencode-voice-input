@@ -1,5 +1,5 @@
 // test/recording.test.ts
-// Tests voz.ts end to end without a microphone or a Groq key.
+// Tests voice.ts end to end without a microphone or a Groq key.
 // A fake ffmpeg replaces the microphone with generated audio; everything else is real.
 // Run: npm run test:audio (takes about a minute)
 
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 const REPO = resolve(fileURLToPath(import.meta.url), "../..");
 const TSX = import.meta.resolve("tsx");
 const FFMPEG = execFileSync("which", ["ffmpeg"], { encoding: "utf-8" }).trim();
-const TEMP = mkdtempSync(join(tmpdir(), "voz-test-"));
+const TEMP = mkdtempSync(join(tmpdir(), "voice-test-"));
 
 const STOPPED_BY_SILENCE = "Silence detected";
 const REACHED_GROQ = "GROQ_API_KEY is not set";
@@ -60,7 +60,7 @@ exec "${FFMPEG}" "\${args[@]}"
 
 function isStillRecording(folder: string): boolean {
   try {
-    execFileSync("pgrep", ["-f", join(folder, "voz-temp.wav")]);
+    execFileSync("pgrep", ["-f", join(folder, "voice-temp.wav")]);
     return true;
   } catch {
     return false;
@@ -73,13 +73,13 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
   mkdirSync(folder);
   copyFileSync(join(REPO, "groq-stt.ts"), join(folder, "groq-stt.ts"));
   writeFileSync(join(folder, "package.json"), '{"type":"module"}');
-  let code = readFileSync(join(REPO, "voz.ts"), "utf-8");
+  let code = readFileSync(join(REPO, "voice.ts"), "utf-8");
   if (testCase.maxRecordingMs) {
     const original = "MAX_RECORDING_MS = 300_000";
-    if (!code.includes(original)) return [`"${original}" not found in voz.ts`];
+    if (!code.includes(original)) return [`"${original}" not found in voice.ts`];
     code = code.replace(original, `MAX_RECORDING_MS = ${testCase.maxRecordingMs}`);
   }
-  writeFileSync(join(folder, "voz.ts"), code);
+  writeFileSync(join(folder, "voice.ts"), code);
 
   const audio = join(folder, "simulated.wav");
   execFileSync(FFMPEG, ["-v", "error", "-f", "lavfi", "-i",
@@ -90,7 +90,7 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
   delete env.OPENCODE_VOICE_STATUS;
 
   const start = Date.now();
-  const child = spawn(process.execPath, ["--import", TSX, "voz.ts"], { cwd: folder, env, stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(process.execPath, ["--import", TSX, "voice.ts"], { cwd: folder, env, stdio: ["ignore", "ignore", "pipe"] });
   let output = "";
   child.stderr.on("data", (d: Buffer) => (output += d.toString()));
   if (testCase.interruptAt) setTimeout(() => child.kill("SIGTERM"), testCase.interruptAt * 1000);
@@ -105,7 +105,7 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
   for (const message of testCase.messages) {
     if (!output.includes(message)) failures.push(`missing message "${message}". Output:\n${output}`);
   }
-  if (existsSync(join(folder, "voz-temp.wav"))) failures.push("voz-temp.wav was not deleted");
+  if (existsSync(join(folder, "voice-temp.wav"))) failures.push("voice-temp.wav was not deleted");
   if (isStillRecording(folder)) failures.push("ffmpeg is still recording");
   console.log(`${failures.length ? "  ✗" : "  ✓"} ${testCase.name} (${seconds.toFixed(1)}s)`);
   return failures.map((f) => `${testCase.name}: ${f}`);
