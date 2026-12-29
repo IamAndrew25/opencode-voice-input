@@ -9,7 +9,7 @@ echo "Installing /voz command for opencode..."
 echo "Repo path: $REPO_DIR"
 echo ""
 
-# --- Preflight: chequear dependencias antes de romper en runtime ---
+# --- Preflight: check dependencies before failing at runtime ---
 MISSING=0
 
 check_cmd() {
@@ -43,7 +43,7 @@ elif ! grep -q "^GROQ_API_KEY=" "$REPO_DIR/.env" 2>/dev/null; then
   echo "  ✗ Missing: GROQ_API_KEY not set in .env"
   MISSING=1
 else
-  # Verifica que no sea el valor placeholder del example
+  # Make sure it is not the placeholder value from the example
   KEY_VALUE=$(grep "^GROQ_API_KEY=" "$REPO_DIR/.env" | cut -d= -f2-)
   if [ "$KEY_VALUE" = "your_groq_api_key_here" ] || [ -z "$KEY_VALUE" ]; then
     echo "  ✗ GROQ_API_KEY in .env is still the placeholder — set your real key"
@@ -67,14 +67,14 @@ fi
 echo "  ✓ All prerequisites present"
 echo ""
 
-# --- Instalar deps locales (tsx/dotenv) ---
+# --- Install local dependencies ---
 if [ -f "$REPO_DIR/package.json" ]; then
   echo "Installing npm dependencies..."
   (cd "$REPO_DIR" && npm install --silent)
   echo ""
 fi
 
-# --- Instalar el command /voz global ---
+# --- Install the global /voz command ---
 mkdir -p "$COMMANDS_DIR"
 
 cat > "$COMMAND_FILE" << EOF
@@ -86,7 +86,7 @@ agent: build
 !\`tsx "$REPO_DIR/voz.ts"\`
 EOF
 
-# --- Instalar el plugin que muestra los avisos en pantalla ---
+# --- Install the plugin that shows the on-screen notices ---
 PLUGINS_DIR="$HOME/.config/opencode/plugins"
 mkdir -p "$PLUGINS_DIR"
 cp "$REPO_DIR/opencode-plugin.ts" "$PLUGINS_DIR/opencode-voice-input.ts"
