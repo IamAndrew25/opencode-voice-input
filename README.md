@@ -24,7 +24,13 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 - **[tsx](https://tsx.is)** v4+ to run TypeScript directly
 - **[ffmpeg](https://ffmpeg.org/)** for microphone capture and audio processing
 - **[OpenCode](https://opencode.ai)** as the target TUI
-- A free **[Groq API key](https://console.groq.com)**
+- A free **[Groq API key](https://console.groq.com/keys)**
+
+With [Homebrew](https://brew.sh), you can install Node.js, ffmpeg, and OpenCode in one step. `tsx` is installed in the Quick Start.
+
+```bash
+brew install node ffmpeg anomalyco/tap/opencode
+```
 
 ## Quick Start
 
@@ -44,7 +50,7 @@ npm install -g tsx
 cp .env.example .env
 # Edit .env and set GROQ_API_KEY
 
-# 5. Install the /voice command globally in OpenCode
+# 5. Install the /voice and /voice-es commands globally in OpenCode
 ./setup.sh
 
 # 6. Start OpenCode
@@ -55,12 +61,40 @@ opencode
 # Your speech becomes the prompt.
 ```
 
-`setup.sh` checks for Node.js v18+, `tsx`, `ffmpeg`, OpenCode, and a valid `GROQ_API_KEY` before installing the command.
+`setup.sh` checks for Node.js v18+, `tsx`, `ffmpeg`, OpenCode, and a valid `GROQ_API_KEY` before installing the commands.
+
+### Allow the microphone
+
+The first time you use `/voice`, macOS may ask whether your terminal app can use the microphone. Choose **Allow**.
+
+If you did not see the question or chose not to allow it, open **System Settings → Privacy & Security → Microphone**, turn on your terminal app (Terminal, iTerm, VS Code...), and restart it.
+
+## Update
+
+Run these commands in the project folder, then restart OpenCode:
+
+```bash
+git pull
+npm install
+./setup.sh
+```
 
 ## Tips for Accurate Transcription
 
 - Use the command for the language you are going to speak. Whisper uses one language per recording, so it may translate the rest if you mix them.
 - Prefer the built-in microphone of your Mac. Bluetooth headsets can lower the audio quality and cause wrong words. You can change it in System Settings → Sound → Input.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `No voice detected` | [Allow the microphone](#allow-the-microphone) for your terminal app, and check the input selected in System Settings → Sound → Input |
+| The text has wrong words | Use the built-in microphone instead of a Bluetooth headset |
+| The text is translated | Use `/voice` for English and `/voice-es` for Spanish |
+| `/voice` does not appear in OpenCode | Run `./setup.sh` again and restart OpenCode |
+| `GROQ_API_KEY is not set in .env` | Add your key to `.env`, in the project folder |
+| Error 429 from Groq | You reached the free limit. Wait a minute and try again |
+| The recording does not stop | Loud constant noise counts as voice. Move to a quieter place; it always stops after 5 minutes |
 
 ## Configuration
 
