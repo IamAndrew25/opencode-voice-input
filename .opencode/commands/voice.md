@@ -5,10 +5,10 @@ agent: build
 
 This is a reference copy of the command installed globally by `./setup.sh`.
 
-The `/voz` command actually used by opencode lives at:
-  ~/.config/opencode/commands/voz.md
+The `/voice` command actually used by opencode lives at:
+  ~/.config/opencode/commands/voice.md
 
-`setup.sh` writes the absolute path to `voz.ts` into that file at install time,
+`setup.sh` writes the absolute path to `voice.ts` into that file at install time,
 so this in-repo copy is only for documentation. To install it:
 
 ```bash
@@ -17,4 +17,4 @@ so this in-repo copy is only for documentation. To install it:
 
 The command body that gets installed is:
 
-!`tsx "<REPO_DIR>/voz.ts"`
+!`tsx "<REPO_DIR>/voice.ts"`

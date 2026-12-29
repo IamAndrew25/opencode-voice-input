@@ -1,5 +1,5 @@
 // test/transcribe.test.ts
-// Validates the Groq STT pipeline against the committed fixture `voz.wav`.
+// Validates the Groq STT pipeline against the committed fixture `voice.wav`.
 // Requires GROQ_API_KEY in .env (no mocking — real API call).
 // Run: npm test
 
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = resolve(__dirname, "../voz.wav");
+const FIXTURE = resolve(__dirname, "../voice.wav");
 // Recorded with `temperature=0`; transcript is deterministic across runs.
 const EXPECTED = "Hola, necesito que armes un estrés.";
 
@@ -22,11 +22,11 @@ function assert(condition: boolean, message: string) {
 }
 
 async function main() {
-  console.log("Testing groq-stt transcribe() with fixture voz.wav\n");
+  console.log("Testing groq-stt transcribe() with fixture voice.wav\n");
 
   if (!existsSync(FIXTURE)) {
     console.error(`  ✗ FAIL: fixture not found at ${FIXTURE}`);
-    console.error("   voz.wav is gitignored? It should be committed for tests.");
+    console.error("   voice.wav is gitignored? It should be committed for tests.");
     process.exit(1);
   }
 

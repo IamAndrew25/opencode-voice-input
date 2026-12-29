@@ -1,6 +1,6 @@
 // opencode-plugin.ts
-// opencode plugin: shows the status of /voz on screen.
-// opencode does not display a command's messages while it runs, so voz.ts writes
+// opencode plugin: shows the status of /voice on screen.
+// opencode does not display a command's messages while it runs, so voice.ts writes
 // its status to a file and this plugin shows it as a notice.
 // setup.sh installs it in ~/.config/opencode/plugins/
 
@@ -23,7 +23,7 @@ const NOTICES: Record<string, Notice> = {
 export const VoicePlugin = async ({ client }: { client: Client }) => {
   const folder = mkdtempSync(join(tmpdir(), "opencode-voice-"));
   const file = join(folder, "status");
-  // Commands started by opencode inherit this variable, and voz.ts reads it
+  // Commands started by opencode inherit this variable, and voice.ts reads it
   process.env.OPENCODE_VOICE_STATUS = file;
 
   let last = "";

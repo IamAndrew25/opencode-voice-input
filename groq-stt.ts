@@ -70,7 +70,7 @@ export async function transcribe(audioPath: string): Promise<string> {
   return data.text;
 }
 
-// Can also be run directly: `tsx groq-stt.ts voz.wav`
+// Can also be run directly: `tsx groq-stt.ts voice.wav`
 if (isMainModule()) {
   const audioFile = process.argv[2];
   if (!audioFile) {

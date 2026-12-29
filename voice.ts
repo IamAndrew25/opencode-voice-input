@@ -1,14 +1,14 @@
-// voz.ts
+// voice.ts
 // Orchestrator: records audio from the microphone and transcribes it with Groq.
-// Single entry point for the /voz command in opencode.
-// Usage: tsx voz.ts
+// Single entry point for the /voice command in opencode.
+// Usage: tsx voice.ts
 
 import { transcribe } from "./groq-stt.ts";
 import { spawn } from "node:child_process";
 import { unlinkSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const TEMP_AUDIO = resolve("voz-temp.wav");
+const TEMP_AUDIO = resolve("voice-temp.wav");
 
 // Reports the current status to the opencode plugin, which shows it on screen.
 // Without the plugin (for example, in a terminal) it does nothing.
