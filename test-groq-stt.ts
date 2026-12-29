@@ -8,15 +8,15 @@ async function main() {
   const audioFile = process.argv[2];
 
   if (!audioFile) {
-    console.error("Usage: tsx test-groq-stt.ts <path-to-audio.wav>");
-    console.error("Example: tsx test-groq-stt.ts voice.wav");
+    console.error("Usage: tsx test-groq-stt.ts <path-to-audio.wav> [language]");
+    console.error("Example: tsx test-groq-stt.ts voice.wav es");
     process.exit(1);
   }
 
   console.log(`Transcribing: ${audioFile}...`);
 
   try {
-    const text = await transcribe(audioFile);
+    const text = await transcribe(audioFile, process.argv[3]);
     console.log("\n=== TRANSCRIPT ===");
     console.log(text);
     console.log("====================\n");

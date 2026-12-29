@@ -15,7 +15,7 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 | `voice.ts` | Records audio, detects silence, and calls transcription |
 | `groq-stt.ts` | Sends a `.wav` file to the Groq API and returns its transcript |
 | `opencode-plugin.ts` | Shows on-screen notices in OpenCode while `/voice` is listening or transcribing |
-| `setup.sh` | Installs the global `/voice` command and the plugin for OpenCode |
+| `setup.sh` | Installs the global `/voice` and `/voice-es` commands and the plugin for OpenCode |
 
 ## Prerequisites
 
@@ -50,21 +50,26 @@ cp .env.example .env
 # 6. Start OpenCode
 opencode
 
-# Type /voice, press Enter, and wait for the "Listening" notice.
+# Type /voice (English) or /voice-es (Spanish), press Enter, and wait for the "Listening" notice.
 # Speak, then stay silent for 4 seconds.
 # Your speech becomes the prompt.
 ```
 
 `setup.sh` checks for Node.js v18+, `tsx`, `ffmpeg`, OpenCode, and a valid `GROQ_API_KEY` before installing the command.
 
+## Tips for Accurate Transcription
+
+- Use the command for the language you are going to speak. Whisper uses one language per recording, so it may translate the rest if you mix them.
+- Prefer the built-in microphone of your Mac. Bluetooth headsets can lower the audio quality and cause wrong words. You can change it in System Settings → Sound → Input.
+
 ## Configuration
 
-Recording settings live in `voice.ts`, and the transcription language in `groq-stt.ts`:
+Recording settings live in `voice.ts`, and the language of `/voice` can be changed in `.env`:
 
 | Parameter | Default | Description |
 |---|---:|---|
 | Audio device | `:default` | Microphone selected in System Settings → Sound → Input |
-| Transcription language | `es` | Spanish; change `language` in `groq-stt.ts` to use another one |
+| `/voice` language | `en` | To change it, add `VOICE_LANGUAGE=fr` (or another code) to `.env`. `/voice-es` always uses Spanish |
 | Voice threshold | `-42dB` | Average level over 100 ms; anything below it counts as silence |
 | Microphone warm-up | `1s` | Ignored at the start, because some microphones click when they turn on |
 | Silence duration | `4s` | Silence required to stop recording |

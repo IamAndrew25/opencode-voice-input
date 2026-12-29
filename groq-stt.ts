@@ -33,9 +33,15 @@ try {
 }
 
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions";
-const MODEL = "whisper-large-v3-turbo";
+// The turbo model is faster, but it misunderstands accented speech much more often
+const MODEL = "whisper-large-v3";
 
-export async function transcribe(audioPath: string): Promise<string> {
+// The language is always set: when Whisper has to guess it, it sometimes translates
+// what was said instead of transcribing it
+export async function transcribe(
+  audioPath: string,
+  language = process.env.VOICE_LANGUAGE || "en"
+): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     throw new Error("GROQ_API_KEY is not set in .env");
@@ -47,7 +53,7 @@ export async function transcribe(audioPath: string): Promise<string> {
   const formData = new FormData();
   formData.append("file", new Blob([fileBuffer]), "audio.wav");
   formData.append("model", MODEL);
-  formData.append("language", "es");
+  formData.append("language", language);
   formData.append("response_format", "json");
   formData.append("temperature", "0");
 
@@ -74,10 +80,10 @@ export async function transcribe(audioPath: string): Promise<string> {
 if (isMainModule()) {
   const audioFile = process.argv[2];
   if (!audioFile) {
-    console.error("Usage: tsx groq-stt.ts <path-to-audio.wav>");
+    console.error("Usage: tsx groq-stt.ts <path-to-audio.wav> [language]");
     process.exit(1);
   }
-  transcribe(audioFile)
+  transcribe(audioFile, process.argv[3])
     .then((text) => console.log(text))
     .catch((err) => {
       console.error("Error:", err.message);
