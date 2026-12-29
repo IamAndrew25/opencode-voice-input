@@ -1,0 +1,125 @@
+// test/recording.test.ts
+// Tests voz.ts end to end without a microphone or a Groq key.
+// A fake ffmpeg replaces the microphone with generated audio; everything else is real.
+// Run: npm run test:audio (takes about a minute)
+
+import { spawn, execFileSync } from "node:child_process";
+import {
+  chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = resolve(fileURLToPath(import.meta.url), "../..");
+const TSX = import.meta.resolve("tsx");
+const FFMPEG = execFileSync("which", ["ffmpeg"], { encoding: "utf-8" }).trim();
+const TEMP = mkdtempSync(join(tmpdir(), "voz-test-"));
+
+const STOPPED_BY_SILENCE = "Silence detected";
+const REACHED_GROQ = "GROQ_API_KEY is not set";
+
+type Case = {
+  name: string;
+  sound: string; // ffmpeg expression: when the "voice" sounds (t = seconds)
+  duration: number; // of the audio; always longer than "max"
+  min: number; // the recording must last between "min" and "max" seconds
+  max: number;
+  messages: string[];
+  maxRecordingMs?: number; // shortens the 5 minute limit to avoid waiting for it
+  interruptAt?: number;
+};
+
+const CASES: Case[] = [
+  { name: "very short phrase", sound: "between(t,1.5,2.3)", duration: 25, min: 6, max: 12, messages: [STOPPED_BY_SILENCE, REACHED_GROQ] },
+  { name: "a 3 second pause does not stop it", sound: "lt(t,2)+between(t,5,7)", duration: 30, min: 10, max: 18, messages: [STOPPED_BY_SILENCE, REACHED_GROQ] },
+  { name: "late start", sound: "between(t,8,10)", duration: 35, min: 13, max: 21, messages: [STOPPED_BY_SILENCE, REACHED_GROQ] },
+  { name: "speaks for more than 60 seconds", sound: "lt(t,63)", duration: 90, min: 66, max: 76, messages: [STOPPED_BY_SILENCE, REACHED_GROQ] },
+  { name: "clicks do not count as voice", sound: "lt(t,2)+lt(mod(t,3),0.004)", duration: 30, min: 5, max: 14, messages: [STOPPED_BY_SILENCE, REACHED_GROQ] },
+  { name: "nobody speaks (only the microphone click)", sound: "between(t,0.3,0.7)", duration: 90, min: 59, max: 70, messages: ["No voice detected in 60 seconds", "nothing was transcribed"] },
+  { name: "constant noise reaches the limit", sound: "1", duration: 45, min: 11, max: 22, messages: ["5 minute limit reached"], maxRecordingMs: 12_000 },
+  { name: "interruption turns the microphone off", sound: "1", duration: 45, min: 4, max: 12, messages: [], interruptAt: 5 },
+];
+
+function createFakeFfmpeg(): string {
+  const folder = join(TEMP, "bin");
+  mkdirSync(folder);
+  const path = join(folder, "ffmpeg");
+  writeFileSync(path, `#!/bin/bash
+args=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-f" ] && [ "$2" = "avfoundation" ]; then args+=(-re); shift 2
+  elif [ "$1" = "-i" ]; then args+=(-i "$SIMULATED_AUDIO"); shift 2
+  else args+=("$1"); shift; fi
+done
+exec "${FFMPEG}" "\${args[@]}"
+`);
+  chmodSync(path, 0o755);
+  return folder;
+}
+
+function isStillRecording(folder: string): boolean {
+  try {
+    execFileSync("pgrep", ["-f", join(folder, "voz-temp.wav")]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function runCase(testCase: Case, index: number, bin: string): Promise<string[]> {
+  // Copy the program so it does not read the real .env or call Groq
+  const folder = join(TEMP, String(index));
+  mkdirSync(folder);
+  copyFileSync(join(REPO, "groq-stt.ts"), join(folder, "groq-stt.ts"));
+  writeFileSync(join(folder, "package.json"), '{"type":"module"}');
+  let code = readFileSync(join(REPO, "voz.ts"), "utf-8");
+  if (testCase.maxRecordingMs) {
+    const original = "MAX_RECORDING_MS = 300_000";
+    if (!code.includes(original)) return [`"${original}" not found in voz.ts`];
+    code = code.replace(original, `MAX_RECORDING_MS = ${testCase.maxRecordingMs}`);
+  }
+  writeFileSync(join(folder, "voz.ts"), code);
+
+  const audio = join(folder, "simulated.wav");
+  execFileSync(FFMPEG, ["-v", "error", "-f", "lavfi", "-i",
+    `aevalsrc='0.2*sin(2764*t)*(${testCase.sound})':d=${testCase.duration}:s=16000`, "-ac", "1", audio]);
+
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SIMULATED_AUDIO: audio };
+  delete env.GROQ_API_KEY;
+  delete env.OPENCODE_VOICE_STATUS;
+
+  const start = Date.now();
+  const child = spawn(process.execPath, ["--import", TSX, "voz.ts"], { cwd: folder, env, stdio: ["ignore", "ignore", "pipe"] });
+  let output = "";
+  child.stderr.on("data", (d: Buffer) => (output += d.toString()));
+  if (testCase.interruptAt) setTimeout(() => child.kill("SIGTERM"), testCase.interruptAt * 1000);
+  await new Promise((done) => child.on("close", done));
+  const seconds = (Date.now() - start) / 1000;
+  await new Promise((done) => setTimeout(done, 1000));
+
+  const failures: string[] = [];
+  if (seconds < testCase.min || seconds > testCase.max) {
+    failures.push(`lasted ${seconds.toFixed(1)}s; expected between ${testCase.min} and ${testCase.max}`);
+  }
+  for (const message of testCase.messages) {
+    if (!output.includes(message)) failures.push(`missing message "${message}". Output:\n${output}`);
+  }
+  if (existsSync(join(folder, "voz-temp.wav"))) failures.push("voz-temp.wav was not deleted");
+  if (isStillRecording(folder)) failures.push("ffmpeg is still recording");
+  console.log(`${failures.length ? "  ✗" : "  ✓"} ${testCase.name} (${seconds.toFixed(1)}s)`);
+  return failures.map((f) => `${testCase.name}: ${f}`);
+}
+
+try {
+  const bin = createFakeFfmpeg();
+  const failures = (await Promise.all(CASES.map((testCase, i) => runCase(testCase, i, bin)))).flat();
+  if (failures.length) {
+    console.error(`\n${failures.join("\n")}`);
+    process.exitCode = 1;
+  } else {
+    console.log("\nAll tests passed.");
+  }
+} finally {
+  rmSync(TEMP, { recursive: true, force: true });
+}

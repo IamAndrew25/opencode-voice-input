@@ -50,7 +50,7 @@ cp .env.example .env
 # 6. Start OpenCode
 opencode
 
-# Type /voz, press Enter, and wait for the "Escuchando" notice.
+# Type /voz, press Enter, and wait for the "Listening" notice.
 # Speak, then stay silent for 4 seconds.
 # Your speech becomes the prompt.
 ```
@@ -59,11 +59,12 @@ opencode
 
 ## Configuration
 
-Recording settings live in `voz.ts`:
+Recording settings live in `voz.ts`, and the transcription language in `groq-stt.ts`:
 
 | Parameter | Default | Description |
 |---|---:|---|
 | Audio device | `:default` | Microphone selected in System Settings → Sound → Input |
+| Transcription language | `es` | Spanish; change `language` in `groq-stt.ts` to use another one |
 | Voice threshold | `-42dB` | Average level over 100 ms; anything below it counts as silence |
 | Microphone warm-up | `1s` | Ignored at the start, because some microphones click when they turn on |
 | Silence duration | `4s` | Silence required to stop recording |

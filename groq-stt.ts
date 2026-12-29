@@ -1,6 +1,6 @@
 // groq-stt.ts
-// Función reutilizable: toma un archivo .wav y devuelve el texto transcrito por Groq.
-// No sabe nada de opencode. Solo "dame audio, te doy texto" (Single Responsibility).
+// Reusable function: takes a .wav file and returns the text transcribed by Groq.
+// It knows nothing about opencode: audio in, text out (Single Responsibility).
 
 import { readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -38,14 +38,12 @@ const MODEL = "whisper-large-v3-turbo";
 export async function transcribe(audioPath: string): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
-    throw new Error("GROQ_API_KEY no está definida en el .env");
+    throw new Error("GROQ_API_KEY is not set in .env");
   }
 
   const fullPath = resolve(audioPath);
   const fileBuffer = await readFile(fullPath);
 
-  // Construir el multipart/form-data manualmente (compatible con fetch nativo de Node 18+)
-  const boundary = "----groq-boundary-" + Math.random().toString(16).slice(2);
   const formData = new FormData();
   formData.append("file", new Blob([fileBuffer]), "audio.wav");
   formData.append("model", MODEL);
@@ -72,11 +70,11 @@ export async function transcribe(audioPath: string): Promise<string> {
   return data.text;
 }
 
-// Permite ejecutarlo directo: `tsx groq-stt.ts voz.wav`
+// Can also be run directly: `tsx groq-stt.ts voz.wav`
 if (isMainModule()) {
   const audioFile = process.argv[2];
   if (!audioFile) {
-    console.error("Uso: tsx groq-stt.ts <ruta-al-audio.wav>");
+    console.error("Usage: tsx groq-stt.ts <path-to-audio.wav>");
     process.exit(1);
   }
   transcribe(audioFile)
