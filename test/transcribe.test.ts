@@ -36,7 +36,7 @@ async function main() {
     process.exit(1);
   }
 
-  const result = await transcribe(FIXTURE);
+  const result = await transcribe(FIXTURE, "es");
 
   assert(typeof result === "string", "transcribe() returns a string");
   assert(result.trim().length > 0, "transcript is non-empty");

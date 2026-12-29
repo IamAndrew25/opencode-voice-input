@@ -1,11 +1,11 @@
 // voice.ts
 // Orchestrator: records audio from the microphone and transcribes it with Groq.
-// Single entry point for the /voice command in opencode.
-// Usage: tsx voice.ts
+// Entry point for the /voice and /voice-es commands in opencode.
+// Usage: tsx voice.ts [language], for example: tsx voice.ts es
 
 import { transcribe } from "./groq-stt.ts";
 import { spawn } from "node:child_process";
-import { unlinkSync, existsSync, writeFileSync } from "node:fs";
+import { unlinkSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const TEMP_AUDIO = resolve("voice-temp.wav");
@@ -36,8 +36,27 @@ const MEASURE_LEVEL = [
   "ametadata=print:key=lavfi.astats.Overall.RMS_level:file=pipe\\\\:2:direct=1",
 ].join(",");
 
-// Returns true if voice was detected in the recording
-function recordAudio(): Promise<boolean> {
+// First and last 100 ms windows with voice
+type Speech = { first: number; last: number };
+
+// Whisper invents phrases such as "Thank you" when it hears silence, so only the
+// part with speech is kept, plus a margin so quiet syllables are not cut.
+function trimToSpeech(path: string, { first, last }: Speech) {
+  const BYTES_PER_WINDOW = 3200; // 100 ms at 16 kHz, 16 bits, mono
+  const wav = readFileSync(path);
+  const dataStart = wav.indexOf("data") + 8;
+  const from = Math.max(WARM_UP_S * WINDOWS_PER_SECOND, first - 10);
+  const to = last + 5;
+  const audio = wav.subarray(dataStart + from * BYTES_PER_WINDOW, dataStart + to * BYTES_PER_WINDOW);
+
+  const trimmed = Buffer.concat([wav.subarray(0, dataStart), audio]);
+  trimmed.writeUInt32LE(trimmed.length - 8, 4);
+  trimmed.writeUInt32LE(audio.length, dataStart - 4);
+  writeFileSync(path, trimmed);
+}
+
+// Returns where the speech is, or null if no voice was detected
+function recordAudio(): Promise<Speech | null> {
   return new Promise((resolve, reject) => {
     process.stderr.write(`🎙️  Recording... (speak; it stops after ${SILENCE_S} seconds of silence)\n`);
 
@@ -63,7 +82,7 @@ function recordAudio(): Promise<boolean> {
     const MAX_RECORDING_MS = 300_000;
 
     let windows = 0;
-    let voiceDetected = false;
+    let speech: Speech | null = null;
     let loudWindows = 0; // consecutive, above the threshold
     let silentWindows = 0; // since voice was last heard
     let stopped = false;
@@ -86,7 +105,7 @@ function recordAudio(): Promise<boolean> {
     for (const signal of SIGNALS) process.once(signal, interrupt);
 
     const noVoiceTimer = setTimeout(() => {
-      if (!voiceDetected) stop("⏱️  No voice detected in 60 seconds, stopping the recording...\n");
+      if (!speech) stop("⏱️  No voice detected in 60 seconds, stopping the recording...\n");
     }, MAX_WITHOUT_VOICE_MS);
 
     const maxTimer = setTimeout(() => {
@@ -111,10 +130,10 @@ function recordAudio(): Promise<boolean> {
         loudWindows = Number(measurement[1]) > VOICE_THRESHOLD_DB ? loudWindows + 1 : 0;
         silentWindows++;
         if (loudWindows >= 2) {
-          voiceDetected = true;
+          speech = { first: speech?.first ?? windows - 2, last: windows };
           silentWindows = 0;
         }
-        if (voiceDetected && silentWindows >= SILENCE_S * WINDOWS_PER_SECOND) {
+        if (speech && silentWindows >= SILENCE_S * WINDOWS_PER_SECOND) {
           stop("🔇 Silence detected, stopping the recording...\n");
         }
       }
@@ -126,7 +145,7 @@ function recordAudio(): Promise<boolean> {
       for (const signal of SIGNALS) process.off(signal, interrupt);
       // ffmpeg exits with 255 or 0 when stopped with SIGINT
       if (code === 0 || code === 255 || code === null) {
-        resolve(voiceDetected);
+        resolve(speech);
       } else {
         reject(new Error(`ffmpeg exited with code ${code}`));
       }
@@ -148,19 +167,19 @@ async function main() {
 
   let text: string;
   try {
-    const voiceDetected = await recordAudio();
+    const speech = await recordAudio();
 
     if (!existsSync(TEMP_AUDIO)) {
       throw new Error("The audio file was not created. Does the terminal have microphone permission?");
     }
-    // Whisper invents phrases when it receives silence, so silence is not sent
-    if (!voiceDetected) {
+    if (!speech) {
       throw new Error("No voice detected, nothing was transcribed.");
     }
 
+    trimToSpeech(TEMP_AUDIO, speech);
     notify("transcribing");
     process.stderr.write("⏳ Transcribing with Groq...\n");
-    text = await transcribe(TEMP_AUDIO);
+    text = await transcribe(TEMP_AUDIO, process.argv[2]);
   } finally {
     // Always delete the audio, even if something fails
     if (existsSync(TEMP_AUDIO)) unlinkSync(TEMP_AUDIO);

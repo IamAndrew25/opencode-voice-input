@@ -3,9 +3,8 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 COMMANDS_DIR="$HOME/.config/opencode/commands"
-COMMAND_FILE="$COMMANDS_DIR/voice.md"
 
-echo "Installing /voice command for opencode..."
+echo "Installing the /voice and /voice-es commands for opencode..."
 echo "Repo path: $REPO_DIR"
 echo ""
 
@@ -74,16 +73,25 @@ if [ -f "$REPO_DIR/package.json" ]; then
   echo ""
 fi
 
-# --- Install the global /voice command ---
+# --- Install the global /voice and /voice-es commands ---
 mkdir -p "$COMMANDS_DIR"
 
-cat > "$COMMAND_FILE" << EOF
+cat > "$COMMANDS_DIR/voice.md" << EOF
 ---
-description: Record your voice, transcribe with Groq Whisper, send as prompt
+description: Record your voice in English and send it as a prompt
 agent: build
 ---
 
 !\`tsx "$REPO_DIR/voice.ts"\`
+EOF
+
+cat > "$COMMANDS_DIR/voice-es.md" << EOF
+---
+description: Record your voice in Spanish and send it as a prompt
+agent: build
+---
+
+!\`tsx "$REPO_DIR/voice.ts" es\`
 EOF
 
 # --- Remove the /voz command installed by versions before 1.2.0 ---
@@ -98,6 +106,6 @@ PLUGINS_DIR="$HOME/.config/opencode/plugins"
 mkdir -p "$PLUGINS_DIR"
 cp "$REPO_DIR/opencode-plugin.ts" "$PLUGINS_DIR/opencode-voice-input.ts"
 
-echo "Done. /voice is now available globally in opencode."
+echo "Done. /voice (English) and /voice-es (Spanish) are now available globally in opencode."
 echo "Restart opencode if it is already open."
-echo "Run 'opencode' from any directory, type /voice, and speak."
+echo "Run 'opencode' from any directory, type /voice or /voice-es, and speak."
