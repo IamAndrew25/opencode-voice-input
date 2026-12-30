@@ -17,9 +17,13 @@ const FFMPEG = execFileSync("which", ["ffmpeg"], { encoding: "utf-8" }).trim();
 const TEMP = mkdtempSync(join(tmpdir(), "voice-test-"));
 
 const STOPPED_BY_SILENCE = "Silence detected";
-// Replaces groq-stt.ts: reports how many seconds of audio would be sent to Groq
+const NOTHING_SENT = "[voice-input:nothing-to-send]";
+// Replaces groq-stt.ts: reports how many seconds of audio would be sent to Groq,
+// or returns the transcript of the case
 const FAKE_GROQ = `import { readFileSync } from "node:fs";
 export async function transcribe(path: string, language?: string) {
+  await new Promise((done) => setTimeout(done, Number(process.env.FAKE_DELAY_MS)));
+  if (process.env.FAKE_TRANSCRIPT) return process.env.FAKE_TRANSCRIPT;
   const wav = readFileSync(path);
   return "SENT=" + wav.readUInt32LE(wav.indexOf("data") + 4) / 32000 + " LANGUAGE=" + language;
 }`;
@@ -35,17 +39,26 @@ type Case = {
   language?: string; // argument of voice.ts
   maxRecordingMs?: number; // shortens the 5 minute limit to avoid waiting for it
   interruptAt?: number;
+  transcript?: string; // what Groq answers
+  isSent?: boolean; // the transcript must reach opencode
+  groqDelayMs?: number;
 };
 
+// The simulated microphone starts about half a second ahead, so a phrase that ends
+// at 2.3 s plus 4 s of silence takes about 5.8 s
 const CASES: Case[] = [
-  { name: "very short phrase", sound: "between(t,1.5,2.3)", duration: 25, min: 6, max: 12, messages: [STOPPED_BY_SILENCE, "LANGUAGE=es"], language: "es", sent: 1.8 },
+  { name: "very short phrase", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [STOPPED_BY_SILENCE, "LANGUAGE=es"], language: "es", sent: 1.8 },
   { name: "a 3 second pause does not stop it", sound: "lt(t,2)+between(t,5,7)", duration: 30, min: 10, max: 18, messages: [STOPPED_BY_SILENCE], sent: 6.5 },
   { name: "late start", sound: "between(t,8,10)", duration: 35, min: 13, max: 21, messages: [STOPPED_BY_SILENCE], sent: 3.5 },
   { name: "speaks for more than 60 seconds", sound: "lt(t,63)", duration: 90, min: 66, max: 76, messages: [STOPPED_BY_SILENCE], sent: 62.5 },
   { name: "clicks do not count as voice", sound: "lt(t,2)+lt(mod(t,3),0.004)", duration: 30, min: 5, max: 14, messages: [STOPPED_BY_SILENCE], sent: 1.5 },
   { name: "nobody speaks (only the microphone click)", sound: "between(t,0.3,0.7)", duration: 90, min: 59, max: 70, messages: ["No voice detected in 60 seconds", "nothing was transcribed"] },
   { name: "constant noise reaches the limit", sound: "1", duration: 45, min: 11, max: 22, messages: ["5 minute limit reached"], maxRecordingMs: 12_000 },
-  { name: "interruption turns the microphone off", sound: "1", duration: 45, min: 4, max: 12, messages: [], interruptAt: 5 },
+  { name: "interruption turns the microphone off", sound: "1", duration: 45, min: 4, max: 12, messages: [NOTHING_SENT, "cancelled"], interruptAt: 5 },
+  { name: "cancelling during the transcription", sound: "between(t,1.5,2.3)", duration: 25, min: 8, max: 12, messages: [STOPPED_BY_SILENCE, NOTHING_SENT, "cancelled"], interruptAt: 9, groqDelayMs: 20_000 },
+  { name: "an invented dot is not sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [NOTHING_SENT, "No clear voice"], transcript: " ." },
+  { name: "an invented phrase is not sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [NOTHING_SENT, "No clear voice"], transcript: " Thank you." },
+  { name: "a real prompt with thanks is sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: ["Thank you, now fix the bug."], transcript: "Thank you, now fix the bug.", isSent: true },
 ];
 
 function createFakeFfmpeg(): string {
@@ -95,7 +108,8 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
   // Its own temporary folder, to check that the audio is created there and deleted
   const tmp = join(folder, "tmp");
   mkdirSync(tmp);
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SIMULATED_AUDIO: audio, TMPDIR: tmp };
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SIMULATED_AUDIO: audio, TMPDIR: tmp,
+    FAKE_TRANSCRIPT: testCase.transcript ?? "", FAKE_DELAY_MS: String(testCase.groqDelayMs ?? 0) };
   delete env.GROQ_API_KEY;
   delete env.OPENCODE_VOICE_STATUS;
 
@@ -124,6 +138,7 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
   for (const message of testCase.messages) {
     if (!output.includes(message)) failures.push(`missing message "${message}". Output:\n${output}`);
   }
+  if ((testCase.sent || testCase.isSent) && output.includes(NOTHING_SENT)) failures.push("the prompt was not sent");
   if (testCase.sent) {
     const sent = Number(output.match(/SENT=([\d.]+)/)?.[1]);
     if (!(Math.abs(sent - testCase.sent) <= 0.4)) failures.push(`sent ${sent}s of audio; expected about ${testCase.sent}`);

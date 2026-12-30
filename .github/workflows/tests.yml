@@ -41,3 +41,6 @@ jobs:
           grep -F "tsx \"$PWD/voice.ts\"" ~/.config/opencode/commands/voice.md
           grep -F "tsx \"$PWD/voice.ts\" es" ~/.config/opencode/commands/voice-es.md
           cmp opencode-plugin.ts ~/.config/opencode/plugins/opencode-voice-input.ts
+          cmp opencode-tui-plugin.ts ~/.config/opencode/tui-plugins/opencode-voice-input.ts
+          ./setup.sh # a second run must not repeat the plugin
+          test "$(grep -c "tui-plugins/opencode-voice-input.ts" ~/.config/opencode/tui.json)" = 1
