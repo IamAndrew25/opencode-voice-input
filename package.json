@@ -1,16 +1,15 @@
 {
   "name": "opencode-voice-input",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Voice input for opencode via Groq Whisper STT",
   "scripts": {
     "test": "tsx test/transcribe.test.ts",
     "test:audio": "tsx test/recording.test.ts",
+    "test:connection": "tsx test/connection.test.ts",
+    "test:plugin": "tsx test/plugin.test.ts",
     "typecheck": "tsc",
     "transcribe": "tsx groq-stt.ts",
     "setup": "./setup.sh"
-  },
-  "dependencies": {
-    "dotenv": "^17.4.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
