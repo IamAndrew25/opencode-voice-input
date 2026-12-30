@@ -2,6 +2,11 @@
 
 Voice input for [opencode](https://opencode.ai): speak instead of typing. The project records audio from your microphone, transcribes it with Groq Whisper, and sends the text to OpenCode as your prompt.
 
+- `/voice` for English and `/voice-es` for Spanish.
+- It stops on its own after 4 seconds of silence.
+- Press **Esc** to cancel: the microphone turns off and nothing is sent.
+- On-screen notices show when it is listening, transcribing, or has failed.
+
 > **Supported: Macs with Apple Silicon (M1 or later) and macOS 15 or later.** Recording uses the macOS audio system (`avfoundation`), so Windows and Linux are not supported yet. Older macOS versions and Intel Macs may work, but they are not officially supported.
 
 ## How It Works
@@ -14,54 +19,62 @@ You speak -> ffmpeg records -> silence is detected -> Groq Whisper transcribes -
 |---|---|
 | `voice.ts` | Records audio, detects silence, and calls transcription |
 | `groq-stt.ts` | Sends a `.wav` file to the Groq API and returns its transcript |
-| `opencode-plugin.ts` | Shows on-screen notices in OpenCode while `/voice` is listening or transcribing |
-| `setup.sh` | Installs the global `/voice` and `/voice-es` commands and the plugin for OpenCode |
+| `opencode-plugin.ts` | Shows on-screen notices in OpenCode and stops empty or cancelled recordings from being sent |
+| `opencode-tui-plugin.ts` | Cancels `/voice` when you press Esc |
+| `setup.sh` | Installs the global `/voice` and `/voice-es` commands and the two plugins for OpenCode |
 
 ## Prerequisites
 
 - **Mac with Apple Silicon** (M1 or later) and **macOS 15** or later
-- **[Node.js](https://nodejs.org/)** v18+ for native `fetch`
-- **[tsx](https://tsx.is)** v4+ to run TypeScript directly
-- **[ffmpeg](https://ffmpeg.org/)** for microphone capture and audio processing
-- **[OpenCode](https://opencode.ai)** as the target TUI
+- **[Node.js](https://nodejs.org/)** v18 or later
+- **[tsx](https://tsx.is)** v4 or later, to run TypeScript directly
+- **[ffmpeg](https://ffmpeg.org/)**, to record from the microphone
+- **[OpenCode](https://opencode.ai)**
 - A free **[Groq API key](https://console.groq.com/keys)**
 
-With [Homebrew](https://brew.sh), you can install Node.js, ffmpeg, and OpenCode in one step. `tsx` is installed in the Quick Start.
+## Install
+
+**1. Install the programs it needs.** With [Homebrew](https://brew.sh):
 
 ```bash
 brew install node ffmpeg anomalyco/tap/opencode
+npm install -g tsx
 ```
 
-## Quick Start
+**2. Download the project.** Keep this folder: the commands run from it.
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/IamAndrew25/opencode-voice-input.git
 cd opencode-voice-input
-
-# 2. Install local dependencies
-npm install
-
-# 3. Install tsx globally.
-# setup.sh and the global /voice command require it to be available in PATH.
-npm install -g tsx
-
-# 4. Add your Groq API key
-cp .env.example .env
-# Edit .env and set GROQ_API_KEY
-
-# 5. Install the /voice and /voice-es commands globally in OpenCode
-./setup.sh
-
-# 6. Start OpenCode
-opencode
-
-# Type /voice (English) or /voice-es (Spanish), press Enter, and wait for the "Listening" notice.
-# Speak, then stay silent for 4 seconds.
-# Your speech becomes the prompt.
 ```
 
-`setup.sh` checks for Node.js v18+, `tsx`, `ffmpeg`, OpenCode, and a valid `GROQ_API_KEY` before installing the commands.
+**3. Add your Groq API key.** Create a free key at [console.groq.com/keys](https://console.groq.com/keys). Then create the `.env` file and open it:
+
+```bash
+cp .env.example .env
+open -e .env
+```
+
+Replace `your_groq_api_key_here` with your key and save the file.
+
+**4. Install the commands in OpenCode.**
+
+```bash
+./setup.sh
+```
+
+It checks that nothing is missing, and tells you what to install if something is. If you move the project folder later, run it again.
+
+**5. Restart OpenCode** if it was already open.
+
+## Use
+
+1. Open OpenCode in any folder with `opencode`.
+2. Type `/voice` (English) or `/voice-es` (Spanish) and press Enter.
+3. Wait for the **Listening** notice, and speak.
+4. Stay silent for 4 seconds. Your words are sent as the prompt.
+
+Changed your mind? Press **Esc** while it is listening or transcribing. Nothing is sent.
 
 ### Allow the microphone
 
@@ -75,9 +88,17 @@ Run these commands in the project folder, then restart OpenCode:
 
 ```bash
 git pull
-npm install
 ./setup.sh
 ```
+
+## Uninstall
+
+```bash
+cd ~/.config/opencode
+rm commands/voice.md commands/voice-es.md plugins/opencode-voice-input.ts tui-plugins/opencode-voice-input.ts
+```
+
+Then remove the line that ends in `tui-plugins/opencode-voice-input.ts` from `~/.config/opencode/tui.json`, restart OpenCode, and delete the project folder.
 
 ## Tips for Accurate Transcription
 
@@ -89,6 +110,8 @@ npm install
 | Problem | What to do |
 |---|---|
 | `No voice detected` | [Allow the microphone](#allow-the-microphone) for your terminal app, and check the input selected in System Settings → Sound → Input |
+| `No clear voice detected` | Whisper heard only noise, or a phrase it often invents from noise, such as "Thank you" said alone. Nothing was sent; try again |
+| Esc does not cancel | Run `./setup.sh` again, follow its message about `tui.json` if there is one, and restart OpenCode |
 | The text has wrong words | Use the built-in microphone instead of a Bluetooth headset |
 | The text is translated | Use `/voice` for English and `/voice-es` for Spanish |
 | `/voice` does not appear in OpenCode | Run `./setup.sh` again and restart OpenCode |
@@ -162,7 +185,7 @@ These tests need no microphone or API key, and GitHub Actions also runs them:
 
 ```bash
 npm run test:connection  # slow or failed connections to Groq
-npm run test:plugin      # on-screen notices in OpenCode
+npm run test:plugin      # notices, Esc and prompts that must not be sent
 ```
 
 ## Notes

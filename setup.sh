@@ -106,6 +106,33 @@ PLUGINS_DIR="$HOME/.config/opencode/plugins"
 mkdir -p "$PLUGINS_DIR"
 cp "$REPO_DIR/opencode-plugin.ts" "$PLUGINS_DIR/opencode-voice-input.ts"
 
+# --- Install the screen plugin that cancels with Esc ---
+# opencode only loads screen plugins listed in tui.json; other settings are kept
+TUI_PLUGIN="$HOME/.config/opencode/tui-plugins/opencode-voice-input.ts"
+TUI_CONFIG="$HOME/.config/opencode/tui.json"
+mkdir -p "$(dirname "$TUI_PLUGIN")"
+cp "$REPO_DIR/opencode-tui-plugin.ts" "$TUI_PLUGIN"
+if ! node - "$TUI_CONFIG" "$TUI_PLUGIN" << 'EOF'
+const { existsSync, readFileSync, writeFileSync } = require("node:fs");
+const [config, plugin] = process.argv.slice(2);
+try {
+  const settings = existsSync(config)
+    ? JSON.parse(readFileSync(config, "utf-8"))
+    : { $schema: "https://opencode.ai/tui.json" };
+  settings.plugin ??= [];
+  if (!settings.plugin.includes(plugin)) {
+    settings.plugin.push(plugin);
+    writeFileSync(config, JSON.stringify(settings, null, 2) + "\n");
+  }
+} catch {
+  process.exit(1); // for example, the file has comments
+}
+EOF
+then
+  echo "  ! Could not edit $TUI_CONFIG. To cancel with Esc, add this line to its \"plugin\" list:"
+  echo "    \"$TUI_PLUGIN\""
+fi
+
 echo "Done. /voice (English) and /voice-es (Spanish) are now available globally in opencode."
 echo "Restart opencode if it is already open."
 echo "Run 'opencode' from any directory, type /voice or /voice-es, and speak."

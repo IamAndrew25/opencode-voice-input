@@ -4,7 +4,7 @@
 // Usage: tsx voice.ts [language], for example: tsx voice.ts es
 
 import { transcribe } from "./groq-stt.ts";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,16 +16,49 @@ const TEMP_AUDIO = join(TEMP_FOLDER, "voice.wav");
 // Always delete the audio, even if something fails or the program is interrupted
 process.on("exit", () => rmSync(TEMP_FOLDER, { recursive: true, force: true }));
 
-// Reports the current status to the opencode plugin, which shows it on screen.
-// Without the plugin (for example, in a terminal) it does nothing.
-function notify(status: "listening" | "transcribing" | "done" | "error") {
+type Status = "starting" | "listening" | "transcribing" | "done" | "cancelled" | "error";
+
+// Reports the current status to the opencode plugins: one shows it on screen and
+// the other uses "pid" to stop this program when the user presses Esc.
+// Without the plugins (for example, in a terminal) it does nothing.
+function notify(status: Status, message?: string) {
   const file = process.env.OPENCODE_VOICE_STATUS;
   if (!file) return;
   try {
-    writeFileSync(file, status);
+    writeFileSync(file, JSON.stringify({ status, pid: process.pid, message }));
   } catch {
     // The notice is optional: it must never interrupt the recording
   }
+}
+
+// The plugin sees this mark and does not send the prompt. The rest of the text is
+// only for opencode without the plugin, where the agent would act on its own.
+const NOTHING_TO_SEND = "[voice-input:nothing-to-send]";
+function sendNothing(reason: string) {
+  process.stdout.write(
+    `${NOTHING_TO_SEND} ${reason} ` +
+    "Do not use tools or make changes. Only tell the user about this, in their language."
+  );
+}
+
+// Esc in opencode or Ctrl+C in a terminal: turn off the microphone and send nothing
+let ffmpeg: ChildProcess | undefined;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.once(signal, () => {
+    ffmpeg?.kill("SIGINT");
+    notify("cancelled");
+    sendNothing("The user cancelled the voice input.");
+    process.exit(130);
+  });
+}
+
+// Whisper always writes something. Without clear speech it invents one of these
+const INVENTED = new Set([
+  "", "you", "thank you", "thank you very much", "thank you so much", "thanks for watching",
+  "thank you for watching", "gracias", "muchas gracias", "gracias por ver el video",
+]);
+function isInvented(text: string): boolean {
+  return INVENTED.has(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").trim().replace(/\s+/g, " "));
 }
 
 // ffmpeg measures the average level every 100 ms. The average is used instead of
@@ -66,7 +99,7 @@ function recordAudio(): Promise<Speech | null> {
   return new Promise((resolve, reject) => {
     process.stderr.write(`🎙️  Recording... (speak; it stops after ${SILENCE_S} seconds of silence)\n`);
 
-    const ffmpeg = spawn(
+    const recorder = spawn(
       "ffmpeg",
       [
         "-y",
@@ -83,6 +116,7 @@ function recordAudio(): Promise<Speech | null> {
       ],
       { stdio: ["pipe", "ignore", "pipe"] }
     );
+    ffmpeg = recorder;
 
     const MAX_WITHOUT_VOICE_MS = 60_000;
     const MAX_RECORDING_MS = 300_000;
@@ -97,17 +131,8 @@ function recordAudio(): Promise<Speech | null> {
       if (stopped) return;
       stopped = true;
       process.stderr.write(reason);
-      ffmpeg.kill("SIGINT");
+      recorder.kill("SIGINT");
     };
-
-    // If the program is interrupted, turn off the microphone (the audio is deleted on exit)
-    const interrupt = () => {
-      notify("error");
-      ffmpeg.kill("SIGINT");
-      process.exit(130);
-    };
-    const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-    for (const signal of SIGNALS) process.once(signal, interrupt);
 
     const noVoiceTimer = setTimeout(() => {
       if (!speech) stop("⏱️  No voice detected in 60 seconds, stopping the recording...\n");
@@ -118,7 +143,7 @@ function recordAudio(): Promise<Speech | null> {
     }, MAX_RECORDING_MS);
 
     let pending = "";
-    ffmpeg.stderr.on("data", (data: Buffer) => {
+    recorder.stderr.on("data", (data: Buffer) => {
       // A message can arrive split: keep the last incomplete line
       const lines = (pending + data.toString()).split(/[\r\n]+/);
       pending = lines.pop() ?? "";
@@ -144,10 +169,9 @@ function recordAudio(): Promise<Speech | null> {
       }
     });
 
-    ffmpeg.on("close", (code) => {
+    recorder.on("close", (code) => {
       clearTimeout(noVoiceTimer);
       clearTimeout(maxTimer);
-      for (const signal of SIGNALS) process.off(signal, interrupt);
       // ffmpeg exits with 255 or 0 when stopped with SIGINT
       if (code === 0 || code === 255 || code === null) {
         resolve(speech);
@@ -156,7 +180,7 @@ function recordAudio(): Promise<Speech | null> {
       }
     });
 
-    ffmpeg.on("error", (err: Error) => {
+    recorder.on("error", (err: Error) => {
       clearTimeout(noVoiceTimer);
       clearTimeout(maxTimer);
       reject(err);
@@ -165,6 +189,7 @@ function recordAudio(): Promise<Speech | null> {
 }
 
 async function main() {
+  notify("starting");
   const speech = await recordAudio();
 
   if (!existsSync(TEMP_AUDIO)) {
@@ -178,6 +203,9 @@ async function main() {
   notify("transcribing");
   process.stderr.write("⏳ Transcribing with Groq...\n");
   const text = await transcribe(TEMP_AUDIO, process.argv[2]);
+  if (isInvented(text)) {
+    throw new Error("No clear voice detected, nothing was sent.");
+  }
 
   // Write the text to stdout so opencode can capture it
   notify("done");
@@ -185,12 +213,8 @@ async function main() {
 }
 
 main().catch((err) => {
-  notify("error");
+  notify("error", err.message);
   process.stderr.write(`❌ Error: ${err.message}\n`);
-  // With an empty prompt, the opencode agent starts acting on its own
-  process.stdout.write(
-    `Voice input failed: ${err.message} ` +
-    "Do not use tools or make changes. Only tell the user about this error, in their language."
-  );
+  sendNothing(`Voice input failed: ${err.message}`);
   process.exit(1);
 });
