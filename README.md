@@ -94,6 +94,7 @@ npm install
 | `/voice` does not appear in OpenCode | Run `./setup.sh` again and restart OpenCode |
 | `GROQ_API_KEY is not set in .env` | Add your key to `.env`, in the project folder |
 | Error 429 from Groq | You reached the free limit. Wait a minute and try again |
+| `Could not connect to Groq` or `Groq did not respond` | Check your internet connection and try again. A failed connection is already retried once |
 | The recording does not stop | Loud constant noise counts as voice. Move to a quieter place; it always stops after 5 minutes |
 
 ## Configuration
@@ -109,6 +110,7 @@ Recording settings live in `voice.ts`, and the language of `/voice` can be chang
 | Silence duration | `4s` | Silence required to stop recording |
 | No-speech limit | `60s` | Recording stops if nobody has spoken by this time |
 | Maximum recording | `5min` | Recording always stops at this limit |
+| Groq time limit | `60s` | `TIMEOUT_MS` in `groq-stt.ts`: longest wait for the transcript, including one retry |
 
 To list audio devices on macOS:
 
@@ -154,11 +156,20 @@ The test verifies that:
 npm run test:audio
 ```
 
+### Connection and notice tests
+
+These tests need no microphone or API key, and GitHub Actions also runs them:
+
+```bash
+npm run test:connection  # slow or failed connections to Groq
+npm run test:plugin      # on-screen notices in OpenCode
+```
+
 ## Notes
 
 - The `/voice` command executes `tsx voice.ts` and sends its standard output to OpenCode as the prompt.
 - `.env` is ignored by Git, so your API key is not committed.
-- `voice-temp.wav` is created in the current directory and always deleted, even if transcription fails.
+- The recording is saved in the macOS temporary folder, not in your project, and deleted when the command ends, even if transcription fails.
 - Groq free-tier rate limits may require waiting briefly between requests.
 
 ## License

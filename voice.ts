@@ -5,10 +5,16 @@
 
 import { transcribe } from "./groq-stt.ts";
 import { spawn } from "node:child_process";
-import { unlinkSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const TEMP_AUDIO = resolve("voice-temp.wav");
+// Each recording has its own folder, outside the user's project: two recordings
+// cannot overwrite each other, and the audio cannot end up in the user's Git
+const TEMP_FOLDER = mkdtempSync(join(tmpdir(), "opencode-voice-audio-"));
+const TEMP_AUDIO = join(TEMP_FOLDER, "voice.wav");
+// Always delete the audio, even if something fails or the program is interrupted
+process.on("exit", () => rmSync(TEMP_FOLDER, { recursive: true, force: true }));
 
 // Reports the current status to the opencode plugin, which shows it on screen.
 // Without the plugin (for example, in a terminal) it does nothing.
@@ -94,11 +100,10 @@ function recordAudio(): Promise<Speech | null> {
       ffmpeg.kill("SIGINT");
     };
 
-    // If the program is interrupted, turn off the microphone and delete the audio
+    // If the program is interrupted, turn off the microphone (the audio is deleted on exit)
     const interrupt = () => {
       notify("error");
       ffmpeg.kill("SIGINT");
-      if (existsSync(TEMP_AUDIO)) unlinkSync(TEMP_AUDIO);
       process.exit(130);
     };
     const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -160,30 +165,19 @@ function recordAudio(): Promise<Speech | null> {
 }
 
 async function main() {
-  // Remove a leftover file from a previous run
-  if (existsSync(TEMP_AUDIO)) {
-    unlinkSync(TEMP_AUDIO);
+  const speech = await recordAudio();
+
+  if (!existsSync(TEMP_AUDIO)) {
+    throw new Error("The audio file was not created. Does the terminal have microphone permission?");
+  }
+  if (!speech) {
+    throw new Error("No voice detected, nothing was transcribed.");
   }
 
-  let text: string;
-  try {
-    const speech = await recordAudio();
-
-    if (!existsSync(TEMP_AUDIO)) {
-      throw new Error("The audio file was not created. Does the terminal have microphone permission?");
-    }
-    if (!speech) {
-      throw new Error("No voice detected, nothing was transcribed.");
-    }
-
-    trimToSpeech(TEMP_AUDIO, speech);
-    notify("transcribing");
-    process.stderr.write("⏳ Transcribing with Groq...\n");
-    text = await transcribe(TEMP_AUDIO, process.argv[2]);
-  } finally {
-    // Always delete the audio, even if something fails
-    if (existsSync(TEMP_AUDIO)) unlinkSync(TEMP_AUDIO);
-  }
+  trimToSpeech(TEMP_AUDIO, speech);
+  notify("transcribing");
+  process.stderr.write("⏳ Transcribing with Groq...\n");
+  const text = await transcribe(TEMP_AUDIO, process.argv[2]);
 
   // Write the text to stdout so opencode can capture it
   notify("done");

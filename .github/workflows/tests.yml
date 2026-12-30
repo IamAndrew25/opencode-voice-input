@@ -30,6 +30,10 @@ jobs:
         run: npm run typecheck
       - name: Test recording with simulated audio
         run: npm run test:audio
+      - name: Test slow and failed connections
+        run: npm run test:connection
+      - name: Test the on-screen notices
+        run: npm run test:plugin
       - name: Test the installer
         run: |
           echo "GROQ_API_KEY=test_key" > .env

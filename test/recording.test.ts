@@ -5,7 +5,7 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import {
-  chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -67,7 +67,7 @@ exec "${FFMPEG}" "\${args[@]}"
 
 function isStillRecording(folder: string): boolean {
   try {
-    execFileSync("pgrep", ["-f", join(folder, "voice-temp.wav")]);
+    execFileSync("pgrep", ["-f", join(folder, "tmp", "opencode-voice-audio-")]);
     return true;
   } catch {
     return false;
@@ -92,18 +92,29 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
   execFileSync(FFMPEG, ["-v", "error", "-f", "lavfi", "-i",
     `aevalsrc='0.2*sin(2764*t)*(${testCase.sound})':d=${testCase.duration}:s=16000`, "-ac", "1", audio]);
 
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SIMULATED_AUDIO: audio };
+  // Its own temporary folder, to check that the audio is created there and deleted
+  const tmp = join(folder, "tmp");
+  mkdirSync(tmp);
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SIMULATED_AUDIO: audio, TMPDIR: tmp };
   delete env.GROQ_API_KEY;
   delete env.OPENCODE_VOICE_STATUS;
 
   const start = Date.now();
   const child = spawn(process.execPath, ["--import", TSX, "voice.ts", ...(testCase.language ? [testCase.language] : [])], { cwd: folder, env, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
+  let audioInTmp = false;
+  let audioInProject = false;
+  const findAudio = () => {
+    if (readdirSync(tmp).some((name) => name.startsWith("opencode-voice-audio-"))) audioInTmp = true;
+    if (readdirSync(folder).some((name) => name.endsWith(".wav") && name !== "simulated.wav")) audioInProject = true;
+  };
+  const finder = setInterval(findAudio, 500);
   child.stdout.on("data", (d: Buffer) => (output += d.toString()));
   child.stderr.on("data", (d: Buffer) => (output += d.toString()));
   if (testCase.interruptAt) setTimeout(() => child.kill("SIGTERM"), testCase.interruptAt * 1000);
   await new Promise((done) => child.on("close", done));
   const seconds = (Date.now() - start) / 1000;
+  clearInterval(finder);
   await new Promise((done) => setTimeout(done, 1000));
 
   const failures: string[] = [];
@@ -117,7 +128,9 @@ async function runCase(testCase: Case, index: number, bin: string): Promise<stri
     const sent = Number(output.match(/SENT=([\d.]+)/)?.[1]);
     if (!(Math.abs(sent - testCase.sent) <= 0.4)) failures.push(`sent ${sent}s of audio; expected about ${testCase.sent}`);
   }
-  if (existsSync(join(folder, "voice-temp.wav"))) failures.push("voice-temp.wav was not deleted");
+  if (!audioInTmp) failures.push("the audio was not created in the temporary folder");
+  if (audioInProject) failures.push("the audio was created in the project folder");
+  if (readdirSync(tmp).some((name) => name.startsWith("opencode-voice-audio-"))) failures.push("the audio was not deleted");
   if (isStillRecording(folder)) failures.push("ffmpeg is still recording");
   console.log(`${failures.length ? "  ✗" : "  ✓"} ${testCase.name} (${seconds.toFixed(1)}s)`);
   return failures.map((f) => `${testCase.name}: ${f}`);

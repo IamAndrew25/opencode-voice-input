@@ -35,12 +35,16 @@ try {
 const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions";
 // The turbo model is faster, but it misunderstands accented speech much more often
 const MODEL = "whisper-large-v3";
+// Covers everything: upload, transcription, download and the second attempt
+const TIMEOUT_MS = 60_000;
+const RETRY_WAIT_MS = 1_000;
 
 // The language is always set: when Whisper has to guess it, it sometimes translates
 // what was said instead of transcribing it
 export async function transcribe(
   audioPath: string,
-  language = process.env.VOICE_LANGUAGE || "en"
+  language = process.env.VOICE_LANGUAGE || "en",
+  timeoutMs = TIMEOUT_MS
 ): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
@@ -57,23 +61,34 @@ export async function transcribe(
   formData.append("response_format", "json");
   formData.append("temperature", "0");
 
-  const response = await fetch(GROQ_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: formData,
-  });
+  const headers = new Headers({ Authorization: `Bearer ${apiKey}` });
+  const signal = AbortSignal.timeout(timeoutMs);
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(
-      `Groq API error ${response.status}: ${errorText}`
-    );
+  // Try a second time if the connection or Groq's server fails, so the user does
+  // not have to repeat everything. Both attempts share the same time limit.
+  for (let attempt = 1; ; attempt++) {
+    const isLast = attempt === 2;
+    try {
+      const response = await fetch(GROQ_ENDPOINT, { method: "POST", headers, body: formData, signal });
+
+      if (response.ok) {
+        const data = (await response.json()) as { text: string };
+        return data.text;
+      }
+      // Below 500 the problem is the request (wrong key, free limit): repeating does not help
+      if (response.status < 500 || isLast) {
+        throw new Error(`Groq API error ${response.status}: ${await response.text()}`);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") {
+        throw new Error(`Groq did not respond in ${timeoutMs / 1000} seconds. Check your connection and try again.`);
+      }
+      // fetch reports connection problems as TypeError
+      if (!(err instanceof TypeError)) throw err;
+      if (isLast) throw new Error("Could not connect to Groq. Check your connection and try again.");
+    }
+    await new Promise((done) => setTimeout(done, RETRY_WAIT_MS));
   }
-
-  const data = (await response.json()) as { text: string };
-  return data.text;
 }
 
 // Can also be run directly: `tsx groq-stt.ts voice.wav`

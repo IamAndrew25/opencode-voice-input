@@ -4,7 +4,7 @@
 // its status to a file and this plugin shows it as a notice.
 // setup.sh installs it in ~/.config/opencode/plugins/
 
-import { mkdtempSync, readFileSync, rmSync, watch } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,16 +26,21 @@ export const VoicePlugin = async ({ client }: { client: Client }) => {
   // Commands started by opencode inherit this variable, and voice.ts reads it
   process.env.OPENCODE_VOICE_STATUS = file;
 
+  // One write can trigger several events. The time tells a repeated event from
+  // a new status with the same text, such as two errors in a row.
   let last = "";
   const watcher = watch(folder, () => {
     let status = "";
+    let time = 0;
     try {
+      time = statSync(file).mtimeMs;
       status = readFileSync(file, "utf-8");
     } catch {
       return; // does not exist yet
     }
-    if (status === last) return;
-    last = status;
+    const current = `${status} ${time}`;
+    if (current === last) return;
+    last = current;
     const notice = NOTICES[status];
     if (notice) client.tui.showToast({ body: notice }).catch(() => {});
   });
