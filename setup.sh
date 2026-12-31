@@ -56,7 +56,7 @@ if [ "$MISSING" -ne 0 ]; then
   echo ""
   echo "  Install:"
   echo "    node:  https://nodejs.org/  (or: brew install node)"
-  echo "    tsx:   npm install -g tsx   (or run: npm install)"
+  echo "    tsx:   npm install -g tsx"
   echo "    ffmpeg: brew install ffmpeg"
   echo "    opencode: https://opencode.ai"
   echo "    .env:  cp .env.example .env  && edit GROQ_API_KEY"
@@ -79,7 +79,6 @@ mkdir -p "$COMMANDS_DIR"
 cat > "$COMMANDS_DIR/voice.md" << EOF
 ---
 description: Record your voice in English and send it as a prompt
-agent: build
 ---
 
 !\`tsx "$REPO_DIR/voice.ts"\`
@@ -88,7 +87,6 @@ EOF
 cat > "$COMMANDS_DIR/voice-es.md" << EOF
 ---
 description: Record your voice in Spanish and send it as a prompt
-agent: build
 ---
 
 !\`tsx "$REPO_DIR/voice.ts" es\`
