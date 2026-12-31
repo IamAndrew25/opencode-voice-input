@@ -58,6 +58,9 @@ const CASES: Case[] = [
   { name: "cancelling during the transcription", sound: "between(t,1.5,2.3)", duration: 25, min: 8, max: 12, messages: [STOPPED_BY_SILENCE, NOTHING_SENT, "cancelled"], interruptAt: 9, groqDelayMs: 20_000 },
   { name: "an invented dot is not sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [NOTHING_SENT, "No clear voice"], transcript: " ." },
   { name: "an invented phrase is not sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [NOTHING_SENT, "No clear voice"], transcript: " Thank you." },
+  { name: "an invented Spanish subtitle is not sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [NOTHING_SENT, "No clear voice"], language: "es", transcript: " Subtítulos realizados por la comunidad de Amara.org" },
+  { name: "an invented Spanish farewell is not sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: [NOTHING_SENT, "No clear voice"], language: "es", transcript: " ¡Gracias por ver!" },
+  { name: "a real prompt about subtitles is sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: ["Añade subtítulos al video."], language: "es", transcript: "Añade subtítulos al video.", isSent: true },
   { name: "a real prompt with thanks is sent", sound: "between(t,1.5,2.3)", duration: 25, min: 5.5, max: 12, messages: ["Thank you, now fix the bug."], transcript: "Thank you, now fix the bug.", isSent: true },
 ];
 
