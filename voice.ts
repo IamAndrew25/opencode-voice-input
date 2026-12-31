@@ -56,6 +56,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 const INVENTED = new Set([
   "", "you", "thank you", "thank you very much", "thank you so much", "thanks for watching",
   "thank you for watching", "gracias", "muchas gracias", "gracias por ver el video",
+  "gracias por ver", "gracias por ver el vídeo", "subtítulos realizados por la comunidad de amaraorg",
 ]);
 function isInvented(text: string): boolean {
   return INVENTED.has(text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").trim().replace(/\s+/g, " "));
